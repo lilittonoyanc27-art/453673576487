@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronRight,
@@ -34,6 +34,30 @@ interface ExercisesViewProps {
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 
+function shuffle<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function optionOrders<T>(questions: readonly T[], options: (q: T) => readonly unknown[], correctIndex: (q: T) => number): number[][] {
+  let previous = -1;
+  return questions.map((q) => {
+    const correct = correctIndex(q);
+    const order = shuffle(options(q).map((_, i) => i));
+    if (order.indexOf(correct) === previous && order.length > 1) {
+      const choices = order.map((_, i) => i).filter((i) => i !== previous);
+      const next = choices[Math.floor(Math.random() * choices.length)];
+      [order[previous], order[next]] = [order[next], order[previous]];
+    }
+    previous = order.indexOf(correct);
+    return order;
+  });
+}
+
 export const ExercisesView: React.FC<ExercisesViewProps> = ({
   episodeId,
   onSelectEpisode,
@@ -53,10 +77,27 @@ export const ExercisesView: React.FC<ExercisesViewProps> = ({
   const [timeLeft, setTimeLeft] = useState(30);
   const [openOptionHy, setOpenOptionHy] = useState<Record<number, boolean>>({});
 
-  const compList = COMPREHENSION_BY_EPISODE[episodeId];
+  const [session, setSession] = useState(0);
+  const compList = useMemo(() => {
+    const questions = COMPREHENSION_BY_EPISODE[episodeId];
+    const orders = optionOrders(questions, (q) => q.options, (q) => q.correctIndex);
+    return questions.map((q, i) => ({
+      ...q,
+      options: orders[i].map((j) => q.options[j]),
+      correctIndex: orders[i].indexOf(q.correctIndex),
+    }));
+  }, [episodeId, session]);
   const tfList = TRUE_FALSE_BY_EPISODE[episodeId];
-  const whoList = WHO_SAID_IT_BY_EPISODE[episodeId];
-  const fillList = FILL_BLANK_BY_EPISODE[episodeId];
+  const whoList = useMemo(() => {
+    const questions = WHO_SAID_IT_BY_EPISODE[episodeId];
+    const orders = optionOrders(questions, (q) => q.options, (q) => q.options.indexOf(q.speaker));
+    return questions.map((q, i) => ({ ...q, options: orders[i].map((j) => q.options[j]) }));
+  }, [episodeId, session]);
+  const fillList = useMemo(() => {
+    const questions = FILL_BLANK_BY_EPISODE[episodeId];
+    const orders = optionOrders(questions, (q) => q.options, (q) => q.options.indexOf(q.correctAnswer));
+    return questions.map((q, i) => ({ ...q, options: orders[i].map((j) => q.options[j]) }));
+  }, [episodeId, session]);
 
   const totalCount =
     tab === 'comprension'
@@ -71,6 +112,7 @@ export const ExercisesView: React.FC<ExercisesViewProps> = ({
 
   const resetSession = (nextTab?: ExerciseTab) => {
     const t = nextTab ?? tab;
+    setSession((s) => s + 1);
     setIndex(0);
     setScore(0);
     setAnswered(false);
