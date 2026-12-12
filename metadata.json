@@ -1,0 +1,6 @@
+{
+  "name": "MUÑECA BRAVA — Aprende español con Mili e Ivo",
+  "description": "Aplicación interactiva para aprender español argentino con subtítulos sincronizados, traducción al armenio, vocabulario, gramática, ejercicios y juegos basados en los capítulos 26, 27 y 28 de Muñeca Brava.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
