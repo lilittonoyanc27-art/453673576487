@@ -45,6 +45,23 @@ function shuffleArray<T>(arr: T[]): T[] {
   return copy;
 }
 
+// Randomize correct-answer positions without repeating the previous slot.
+function variedOptions<T extends { options: string[] }>(
+  questions: T[], getCorrect: (question: T) => string
+): T[] {
+  let previous = -1;
+  return questions.map((question) => {
+    const correct = getCorrect(question);
+    const wrong = shuffleArray([...new Set(question.options.filter((option) => option !== correct))]);
+    const positions = Array.from({ length: wrong.length + 1 }, (_, i) => i);
+    const eligible = positions.filter((i) => i !== previous);
+    const position = shuffleArray(eligible.length ? eligible : positions)[0];
+    wrong.splice(position, 0, correct);
+    previous = position;
+    return { ...question, options: wrong };
+  });
+}
+
 const ORDER_SENTENCES = [
   {
     es: 'Necesito hablar con vos',
@@ -328,17 +345,15 @@ export const GamesView: React.FC<GamesViewProps> = ({
     const shuffled = shuffleArray(ALL_VOCABULARY).slice(0, 10);
     const qs = shuffled.map((item) => {
       const distractors = shuffleArray(
-        ALL_VOCABULARY.filter((v) => v.id !== item.id)
-      )
-        .slice(0, 3)
-        .map((d) => d.hy);
+        [...new Set(ALL_VOCABULARY.filter((v) => v.hy !== item.hy).map((v) => v.hy))]
+      ).slice(0, 3);
       return {
         es: item.es,
         correctHy: item.hy,
-        options: shuffleArray([item.hy, ...distractors]),
+        options: [item.hy, ...distractors],
       };
     });
-    setRapQuestions(qs);
+    setRapQuestions(variedOptions(qs, (q) => q.correctHy));
     setRapRound(0);
     setRapScore(0);
     setRapTimer(15);
@@ -373,10 +388,12 @@ export const GamesView: React.FC<GamesViewProps> = ({
   const [lisPicked, setLisPicked] = useState<string | null>(null);
   const [lisRevealed, setLisRevealed] = useState(false);
 
-  const lisOptions = useMemo(() => {
-    const item = LISTEN_ITEMS[lisIdx % LISTEN_ITEMS.length];
-    return shuffleArray([item.es, ...item.distractors]);
-  }, [lisIdx]);
+  const makeListenOptions = () => variedOptions(
+    LISTEN_ITEMS.map((item) => ({ ...item, options: [item.es, ...item.distractors] })),
+    (item) => item.es
+  );
+  const [listenRounds, setListenRounds] = useState(makeListenOptions);
+  const lisOptions = listenRounds[lisIdx % listenRounds.length].options;
 
   const speakLine = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -389,6 +406,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
 
   useEffect(() => {
     if (game === 'escucha') {
+      setListenRounds(makeListenOptions());
       setLisIdx(0);
       setLisScore(0);
       setLisTimer(25);
@@ -488,7 +506,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
       correct: w.speaker,
     }));
 
-    return shuffleArray([...cQs, ...wQs]);
+    return variedOptions(shuffleArray([...cQs, ...wQs]), (q) => q.correct);
   }, []);
 
   const [finList, setFinList] = useState<FinalQ[]>([]);
@@ -919,6 +937,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setListenRounds(makeListenOptions());
                   setLisIdx(0);
                   setLisScore(0);
                   setLisTimer(25);
@@ -1018,6 +1037,7 @@ export const GamesView: React.FC<GamesViewProps> = ({
               type="button"
               disabled={lisPicked === null && !lisRevealed}
               onClick={() => {
+                if (lisIdx + 1 >= LISTEN_ITEMS.length) setListenRounds(makeListenOptions());
                 setLisIdx((i) => (i + 1) % LISTEN_ITEMS.length);
                 setLisTimer(25);
                 setLisPicked(null);
